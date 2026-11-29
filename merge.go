@@ -295,13 +295,21 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 			}
 			break
 		}
-	default:
-		mustSet := (isEmptyValue(dst, !config.ShouldNotDereference) || overwrite) && (!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc)
-		if mustSet {
-			if dst.CanSet() {
-				dst.Set(src)
-			}
-		}
+    default:
+        // For primitive types, including bool, we want to allow overriding even when the source
+        // value is the zero value (e.g., false for bool) if the Overwrite flag is set.
+        // This mirrors the behavior of WithOverwriteWithEmptyValue for bools without affecting
+        // other zero values globally.
+        mustSet := (isEmptyValue(dst, !config.ShouldNotDereference) || overwrite) && (
+            !isEmptyValue(src, !config.ShouldNotDereference) ||
+            overwriteWithEmptySrc ||
+            (src.Kind() == reflect.Bool && overwrite),
+        )
+        if mustSet {
+            if dst.CanSet() {
+                dst.Set(src)
+            }
+        }
 	}
 
 	return
