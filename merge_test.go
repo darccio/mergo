@@ -86,3 +86,84 @@ func TestMapNonPointer(t *testing.T) {
 		t.Errorf("want: %s, got: %s", want, got)
 	}
 }
+
+func TestMergeMapSliceValuesOverrideSemantics(t *testing.T) {
+	testCases := []struct {
+		name    string
+		dst     map[string]interface{}
+		src     map[string]interface{}
+		want    map[string]interface{}
+		options []func(*mergo.Config)
+	}{
+		{
+			name: "override: empty src slice must not wipe non-empty dst slice",
+			dst:  map[string]interface{}{"s": []int{1, 2}},
+			src:  map[string]interface{}{"s": []int{}},
+			want: map[string]interface{}{"s": []int{1, 2}},
+			options: []func(*mergo.Config){
+				mergo.WithOverride,
+			},
+		},
+		{
+			name: "override + WithOverrideEmptySlice: empty src slice overrides",
+			dst:  map[string]interface{}{"s": []int{1, 2}},
+			src:  map[string]interface{}{"s": []int{}},
+			want: map[string]interface{}{"s": []int{}},
+			options: []func(*mergo.Config){
+				mergo.WithOverride,
+				mergo.WithOverrideEmptySlice,
+			},
+		},
+		{
+			name: "no override: empty dst slice is filled from non-empty src slice",
+			dst:  map[string]interface{}{"s": []int{}},
+			src:  map[string]interface{}{"s": []int{1, 2}},
+			want: map[string]interface{}{"s": []int{1, 2}},
+		},
+		{
+			name: "no override: non-empty dst slice is kept",
+			dst:  map[string]interface{}{"s": []int{1}},
+			src:  map[string]interface{}{"s": []int{2}},
+			want: map[string]interface{}{"s": []int{1}},
+		},
+		{
+			name: "override: non-empty src slice replaces non-empty dst slice",
+			dst:  map[string]interface{}{"s": []int{1}},
+			src:  map[string]interface{}{"s": []int{2}},
+			want: map[string]interface{}{"s": []int{2}},
+			options: []func(*mergo.Config){
+				mergo.WithOverride,
+			},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			dst := map[string]interface{}{}
+			for k, v := range tc.dst {
+				dst[k] = v
+			}
+			if err := mergo.Merge(&dst, tc.src, tc.options...); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !reflect.DeepEqual(dst, tc.want) {
+				t.Errorf("want %#v, got %#v", tc.want, dst)
+			}
+		})
+	}
+}
+
+func TestMergeStructSliceEmptySrcDoesNotOverride(t *testing.T) {
+	type withSlice struct {
+		S []int
+	}
+	// Control case: the struct-field slice path already keeps non-empty dst
+	// slices when the src slice is empty, even with WithOverride.
+	dst := withSlice{S: []int{1, 2}}
+	src := withSlice{S: []int{}}
+	if err := mergo.Merge(&dst, src, mergo.WithOverride); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !reflect.DeepEqual(dst.S, []int{1, 2}) {
+		t.Errorf("want [1 2], got %#v", dst.S)
+	}
+}
