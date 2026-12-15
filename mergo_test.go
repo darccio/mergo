@@ -102,6 +102,23 @@ func TestNil(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	t.Run("typed nil dst", func(t *testing.T) {
+		if err := mergo.Merge((*simpleTest)(nil), simpleTest{}); err != mergo.ErrNilArguments {
+			t.Errorf("got %v, want %v", err, mergo.ErrNilArguments)
+		}
+	})
+	t.Run("typed nil src", func(t *testing.T) {
+		dst := simpleTest{}
+		if err := mergo.Merge(&dst, (*simpleTest)(nil)); err != mergo.ErrNilArguments {
+			t.Errorf("got %v, want %v", err, mergo.ErrNilArguments)
+		}
+	})
+	t.Run("typed nil src map", func(t *testing.T) {
+		dst := simpleTest{}
+		if err := mergo.Map(&dst, (*map[string]interface{})(nil)); err != mergo.ErrNilArguments {
+			t.Errorf("got %v, want %v", err, mergo.ErrNilArguments)
+		}
+	})
 }
 
 func TestDifferentTypes(t *testing.T) {
