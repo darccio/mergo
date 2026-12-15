@@ -71,6 +71,21 @@ func TestMergeNonPointer(t *testing.T) {
 	}
 }
 
+func TestMapUnsupportedMapType(t *testing.T) {
+	t.Run("dst is not map[string]interface{}", func(t *testing.T) {
+		dst := make(map[string]int)
+		if err := mergo.Map(&dst, simpleTest{Value: 42}); err != mergo.ErrExpectedMapAsDestination {
+			t.Errorf("got %v, want %v", err, mergo.ErrExpectedMapAsDestination)
+		}
+	})
+	t.Run("src is not map[string]interface{}", func(t *testing.T) {
+		dst := simpleTest{}
+		if err := mergo.Map(&dst, map[string]int{"value": 42}); err != mergo.ErrNotSupported {
+			t.Errorf("got %v, want %v", err, mergo.ErrNotSupported)
+		}
+	})
+}
+
 func TestMapNonPointer(t *testing.T) {
 	dst := make(map[string]bar)
 	src := map[string]bar{
