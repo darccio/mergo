@@ -49,7 +49,10 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 	zeroValue := reflect.Value{}
 	switch dst.Kind() {
 	case reflect.Map:
-		dstMap := dst.Interface().(map[string]interface{})
+		dstMap, ok := dst.Interface().(map[string]interface{})
+		if !ok {
+			return ErrExpectedMapAsDestination
+		}
 		for i, n := 0, src.NumField(); i < n; i++ {
 			srcType := src.Type()
 			field := srcType.Field(i)
@@ -70,7 +73,10 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 		dst = dst.Elem()
 		fallthrough
 	case reflect.Struct:
-		srcMap := src.Interface().(map[string]interface{})
+		srcMap, ok := src.Interface().(map[string]interface{})
+		if !ok {
+			return ErrNotSupported
+		}
 		for key := range srcMap {
 			config.overwriteWithEmptyValue = true
 			srcValue := srcMap[key]
