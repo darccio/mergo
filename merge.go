@@ -298,11 +298,9 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 			break
 		}
 	default:
-		mustSet := (isEmptyValue(dst, !config.ShouldNotDereference) || overwrite) && (!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc)
-		if mustSet {
-			if dst.CanSet() {
-				dst.Set(src)
-			}
+		if dst.CanSet() && (isEmptyValue(dst, !config.ShouldNotDereference) || overwrite) &&
+			(!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc) {
+			dst.Set(src)
 		}
 	}
 
