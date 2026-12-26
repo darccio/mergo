@@ -39,7 +39,8 @@ func isEmptyValue(v reflect.Value, shouldDereference bool) bool {
 		typ  reflect.Type
 		addr uintptr
 	}
-	seen := make(map[pointerIdentity]struct{})
+	var seen map[pointerIdentity]struct{}
+	var passedPointer bool
 	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		if v.IsNil() {
 			return true
@@ -49,7 +50,14 @@ func isEmptyValue(v reflect.Value, shouldDereference bool) bool {
 		}
 		// A dereference cycle must revisit a pointer: an interface cannot
 		// directly contain another interface. Treat a cycle as non-empty.
-		if v.Kind() == reflect.Pointer {
+		if v.Kind() == reflect.Pointer && !passedPointer {
+			// Skip tracking the first pointer. Any cycle will revisit a
+			// pointer again, and a single indirection needs no map.
+			passedPointer = true
+		} else if v.Kind() == reflect.Pointer {
+			if seen == nil {
+				seen = make(map[pointerIdentity]struct{})
+			}
 			id := pointerIdentity{v.Type(), v.Pointer()}
 			if _, ok := seen[id]; ok {
 				return false
