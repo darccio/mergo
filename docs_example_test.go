@@ -334,3 +334,19 @@ func ExampleMap_preserveMissingMapKeys() {
 	fmt.Println(dst.Labels["keep"], dst.Labels["count"])
 	// Output: 1 0
 }
+
+func ExampleMerge_mapEmptySlice() {
+	dst := map[string][]int{"ports": {80}}
+	src := map[string][]int{"ports": {}}
+	if err := mergo.Merge(&dst, src, mergo.WithOverride); err != nil {
+		panic(err)
+	}
+	fmt.Println(dst["ports"])
+	if err := mergo.Merge(&dst, src, mergo.WithOverride, mergo.WithOverrideEmptySlice); err != nil {
+		panic(err)
+	}
+	fmt.Println(dst["ports"])
+	// Output:
+	// [80]
+	// []
+}

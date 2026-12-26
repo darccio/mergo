@@ -128,7 +128,29 @@ func ExampleMerge_emptySlice() {
 }
 ```
 
-This also distinguishes an allocated empty slice from a nil slice, which can matter when encoding JSON. `WithOverwriteWithEmptyValue` already allows empty-slice assignment and clearing. These descriptions apply to top-level slices and slice fields. Map-held slices follow the map branch's rules: `WithOverride` alone can replace them with empty source slices. Check the behavior for your map's concrete value types rather than treating the struct-field rule as universal.
+This also distinguishes an allocated empty slice from a nil slice, which can matter when encoding JSON. `WithOverwriteWithEmptyValue` already allows empty-slice assignment and clearing.
+
+In v1.1.0, `WithOverride` alone preserves a non-empty slice in a map when the source has an allocated empty slice at the same key. Add `WithOverrideEmptySlice` to clear it explicitly.
+
+```go
+func ExampleMerge_mapEmptySlice() {
+	dst := map[string][]int{"ports": {80}}
+	src := map[string][]int{"ports": {}}
+	if err := mergo.Merge(&dst, src, mergo.WithOverride); err != nil {
+		panic(err)
+	}
+	fmt.Println(dst["ports"])
+	if err := mergo.Merge(&dst, src, mergo.WithOverride, mergo.WithOverrideEmptySlice); err != nil {
+		panic(err)
+	}
+	fmt.Println(dst["ports"])
+	// Output:
+	// [80]
+	// []
+}
+```
+
+A direct nil map value still replaces the destination under `WithOverride`. This includes `nil` in a `map[string][]int` or a nil interface in a `map[string]any`. A non-nil interface holding `[]int(nil)` follows the empty-slice rule. `WithTypeCheck` still reports incompatible slice types before deciding whether to preserve the destination.
 
 ## Append slices
 
