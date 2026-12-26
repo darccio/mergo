@@ -12,7 +12,7 @@ These guides target **v1.1.0** and Go 1.18 or later. Mergo v1 is in maintenance 
 
 ## Install
 
-Use the pinned command after the tag is published. Until then, use the [latest published release](https://github.com/darccio/mergo/releases/latest) for production.
+Install Mergo v1.1.0 with Go 1.18 or later:
 
 ```sh
 go get dario.cat/mergo@v1.1.0
