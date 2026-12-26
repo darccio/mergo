@@ -67,7 +67,12 @@ func resolveValues(dst, src interface{}) (vDst, vSrc reflect.Value, err error) {
 		err = ErrNilArguments
 		return
 	}
-	vDst = reflect.ValueOf(dst).Elem()
+	dstValue := reflect.ValueOf(dst)
+	if dstValue.Kind() == reflect.Pointer && dstValue.IsNil() {
+		err = ErrNilArguments
+		return
+	}
+	vDst = dstValue.Elem()
 	if vDst.Kind() != reflect.Struct && vDst.Kind() != reflect.Map && vDst.Kind() != reflect.Slice {
 		err = ErrNotSupported
 		return
@@ -75,6 +80,10 @@ func resolveValues(dst, src interface{}) (vDst, vSrc reflect.Value, err error) {
 	vSrc = reflect.ValueOf(src)
 	// We check if vSrc is a pointer to dereference it.
 	if vSrc.Kind() == reflect.Pointer {
+		if vSrc.IsNil() {
+			err = ErrNilArguments
+			return
+		}
 		vSrc = vSrc.Elem()
 	}
 	return
