@@ -88,19 +88,19 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 			}
 		}
 	case reflect.Map:
+		if src.Kind() != reflect.Map {
+			if overwrite && dst.CanSet() {
+				return ErrDifferentArgumentsTypes
+			}
+			return
+		}
+
 		if dst.IsNil() && !src.IsNil() {
 			if dst.CanSet() {
 				dst.Set(reflect.MakeMap(dst.Type()))
 			} else {
 				return
 			}
-		}
-
-		if src.Kind() != reflect.Map {
-			if overwrite && dst.CanSet() {
-				dst.Set(src)
-			}
-			return
 		}
 
 		for _, key := range src.MapKeys() {
