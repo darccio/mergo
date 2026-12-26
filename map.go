@@ -103,13 +103,6 @@ func deepMap(dst, src reflect.Value, visited *mergeVisits, depth int, config *Co
 					continue
 				}
 				srcKind = reflect.TypeOf(srcElement.Interface()).Kind()
-			} else if dstKind == reflect.Pointer {
-				// Can this work? I guess it can't.
-				if srcKind != reflect.Pointer && srcElement.CanAddr() {
-					srcPtr := srcElement.Addr()
-					srcElement = reflect.ValueOf(srcPtr)
-					srcKind = reflect.Pointer
-				}
 			}
 
 			if !srcElement.IsValid() {

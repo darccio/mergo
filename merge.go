@@ -19,23 +19,11 @@ func hasMergeableFields(dst reflect.Value) (exported bool) {
 		field := dst.Type().Field(i)
 		if field.Anonymous && dst.Field(i).Kind() == reflect.Struct {
 			exported = exported || hasMergeableFields(dst.Field(i))
-		} else if isExportedComponent(&field) {
-			exported = exported || len(field.PkgPath) == 0
+		} else if field.IsExported() {
+			exported = true
 		}
 	}
 	return
-}
-
-func isExportedComponent(field *reflect.StructField) bool {
-	pkgPath := field.PkgPath
-	if len(pkgPath) > 0 {
-		return false
-	}
-	c := field.Name[0]
-	if 'a' <= c && c <= 'z' || c == '_' {
-		return false
-	}
-	return true
 }
 
 type Config struct {
@@ -60,7 +48,32 @@ type mapPair struct {
 
 type mergeVisits struct {
 	addresses map[uintptr]*visit
+	small     [4]mapPair
+	count     int
 	maps      map[mapPair]struct{}
+}
+
+// seenMap records a pair once. Keep small merges allocation-free and
+// bound the linear scan for larger graphs.
+func (v *mergeVisits) seenMap(pair mapPair) bool {
+	for _, prev := range v.small[:v.count] {
+		if prev == pair {
+			return true
+		}
+	}
+	if v.count < len(v.small) {
+		v.small[v.count] = pair
+		v.count++
+		return false
+	}
+	if _, ok := v.maps[pair]; ok {
+		return true
+	}
+	if v.maps == nil {
+		v.maps = make(map[mapPair]struct{})
+	}
+	v.maps[pair] = struct{}{}
+	return false
 }
 
 // Traverses recursively both values, assigning src's fields values to dst.
@@ -110,6 +123,13 @@ func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *
 			}
 		}
 	case reflect.Map:
+		if src.Kind() != reflect.Map {
+			if overwrite && dst.CanSet() {
+				return ErrDifferentArgumentsTypes
+			}
+			return
+		}
+
 		if dst.IsNil() && !src.IsNil() {
 			if dst.CanSet() {
 				dst.Set(reflect.MakeMap(dst.Type()))
@@ -118,24 +138,15 @@ func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *
 			}
 		}
 
-		if src.Kind() != reflect.Map {
-			if overwrite && dst.CanSet() {
-				dst.Set(src)
-			}
-			return
-		}
-
 		// Map entries need not be addressable. Track the underlying maps
 		// before descending so both cycles and shared subgraphs stop here.
-		if !dst.IsNil() && !src.IsNil() {
+		// An unexported field cannot supply entries. Recording it would
+		// prevent a later exported alias from merging the same pair.
+		if src.CanInterface() && !dst.IsNil() && !src.IsNil() {
 			pair := mapPair{dst.UnsafePointer(), src.UnsafePointer(), dst.Type(), src.Type()}
-			if _, ok := visited.maps[pair]; ok {
+			if visited.seenMap(pair) {
 				return nil
 			}
-			if visited.maps == nil {
-				visited.maps = make(map[mapPair]struct{})
-			}
-			visited.maps[pair] = struct{}{}
 		}
 
 		for _, key := range src.MapKeys() {
@@ -333,11 +344,9 @@ func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *
 			break
 		}
 	default:
-		mustSet := (isEmptyValue(dst, !config.ShouldNotDereference) || overwrite) && (!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc)
-		if mustSet {
-			if dst.CanSet() {
-				dst.Set(src)
-			}
+		if dst.CanSet() && (isEmptyValue(dst, !config.ShouldNotDereference) || overwrite) &&
+			(!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc) {
+			dst.Set(src)
 		}
 	}
 

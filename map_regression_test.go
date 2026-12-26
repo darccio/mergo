@@ -207,3 +207,65 @@ func TestMergeSharedMapPairs(t *testing.T) {
 		})
 	}
 }
+
+func TestMergePrivateMapBeforeExportedAlias(t *testing.T) {
+	type record struct {
+		private map[string]int
+		Public  map[string]int
+	}
+	a, b := map[string]int{}, map[string]int{"x": 1}
+	dst := record{private: a, Public: a}
+	src := record{private: b, Public: b}
+	if err := mergo.Merge(&dst, src); err != nil {
+		t.Fatal(err)
+	}
+	if dst.Public["x"] != 1 {
+		t.Fatalf("exported alias was skipped: got %v", dst.Public)
+	}
+}
+
+func TestSelfReferentialMaps(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		merge func(any, any, ...func(*mergo.Config)) error
+	}{
+		{"Merge", mergo.Merge},
+		{"Map", mergo.Map},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dst := map[string]any{"keep": 1}
+			src := map[string]any{"add": 2}
+			dst["self"], src["self"] = dst, src
+			if err := tc.merge(&dst, src); err != nil {
+				t.Fatal(err)
+			}
+			self, ok := dst["self"].(map[string]any)
+			if !ok || self["keep"] != 1 || self["add"] != 2 {
+				t.Fatal("self-reference lost existing or merged entries")
+			}
+			dst["after"] = 3
+			if self["after"] != 3 {
+				t.Fatal("self-reference no longer points to the destination")
+			}
+		})
+	}
+}
+
+func TestDeepMapCycle(t *testing.T) {
+	type node map[string]node
+	dst, src := node{}, node{}
+	d, s := dst, src
+	// Exercise cycle detection beyond the inline visit buffer.
+	for i := 0; i < 10; i++ {
+		d["next"], s["next"] = node{}, node{}
+		d, s = d["next"], s["next"]
+	}
+	d["self"], s["self"] = d, s
+	s["new"] = node{}
+	if err := mergo.Merge(&dst, src); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d["new"]; !ok {
+		t.Fatal("missing entry at the cycle")
+	}
+}
