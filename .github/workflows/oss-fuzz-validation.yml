@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: darccio/oss-fuzz
-          ref: c24d8b003fecd2413e1e245515fc28348f7903e5
+          ref: 6324d5f742bae4cc15510063aca209a6ffaf48ac
           persist-credentials: false
       - name: Build Docker image
         run: |
