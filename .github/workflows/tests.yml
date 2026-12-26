@@ -31,3 +31,20 @@ jobs:
         with:
           file: covprofile
           format: golang
+
+  compatibility:
+    name: Go ${{ matrix.go }} compatibility
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.18.10', '1.26.x', '1.27.x']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - run: go test -race -count=1 ./...
