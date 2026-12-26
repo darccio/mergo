@@ -62,20 +62,26 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 			fieldName := field.Name
 			fieldName = changeInitialCase(fieldName, unicode.ToLower)
 			if _, ok := dstMap[fieldName]; !ok || (!isEmptyValue(reflect.ValueOf(src.Field(i).Interface()), !config.ShouldNotDereference) && overwrite) || config.overwriteWithEmptyValue {
+				if dstMap == nil {
+					dstMap = make(map[string]interface{})
+					dst.Set(reflect.ValueOf(dstMap))
+				}
 				dstMap[fieldName] = src.Field(i).Interface()
 			}
 		}
-	case reflect.Pointer:
-		if dst.IsNil() {
-			v := reflect.New(dst.Type().Elem())
-			dst.Set(v)
-		}
-		dst = dst.Elem()
-		fallthrough
-	case reflect.Struct:
+	case reflect.Pointer, reflect.Struct:
 		srcMap, ok := src.Interface().(map[string]interface{})
 		if !ok {
 			return ErrNotSupported
+		}
+		if dst.Kind() == reflect.Pointer {
+			if dst.Type().Elem().Kind() != reflect.Struct {
+				return ErrExpectedStructAsDestination
+			}
+			if dst.IsNil() {
+				dst.Set(reflect.New(dst.Type().Elem()))
+			}
+			dst = dst.Elem()
 		}
 		for key := range srcMap {
 			config.overwriteWithEmptyValue = true
@@ -91,6 +97,11 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 			srcKind := srcElement.Kind()
 			if srcKind == reflect.Pointer && dstKind != reflect.Pointer {
 				srcElement = srcElement.Elem()
+				// A nil pointer has no element. A pointer to a nil interface
+				// has an element but no dynamic type.
+				if !srcElement.IsValid() || (srcElement.Kind() == reflect.Interface && srcElement.IsNil()) {
+					continue
+				}
 				srcKind = reflect.TypeOf(srcElement.Interface()).Kind()
 			} else if dstKind == reflect.Pointer {
 				// Can this work? I guess it can't.
@@ -112,7 +123,7 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 				if err = deepMerge(dstElement, srcElement, visited, depth+1, config); err != nil {
 					return
 				}
-			} else if srcKind == reflect.Map {
+			} else if srcKind == reflect.Map && (dstKind == reflect.Struct || dstKind == reflect.Pointer) {
 				if err = deepMap(dstElement, srcElement, visited, depth+1, config); err != nil {
 					return
 				}
@@ -166,6 +177,9 @@ func _map(dst, src interface{}, opts ...func(*Config)) error {
 	// To be friction-less, we redirect equal-type arguments
 	// to deepMerge. Only because arguments can be anything.
 	if vSrc.Kind() == vDst.Kind() {
+		if vSrc.Kind() == reflect.Map && !vSrc.Type().Key().AssignableTo(vDst.Type().Key()) {
+			return ErrDifferentArgumentsTypes
+		}
 		return deepMerge(vDst, vSrc, make(map[uintptr]*visit), 0, config)
 	}
 	switch vSrc.Kind() {
