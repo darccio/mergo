@@ -158,3 +158,27 @@ func TestIssue303NilNestedMap(t *testing.T) {
 		t.Fatalf("got %v want %v", dst, src)
 	}
 }
+
+type issue303ResetMap struct{ dst *map[string]struct{} }
+
+func (r issue303ResetMap) Transformer(typ reflect.Type) func(reflect.Value, reflect.Value) error {
+	if typ != reflect.TypeOf(struct{}{}) {
+		return nil
+	}
+	return func(reflect.Value, reflect.Value) error {
+		// Reset the map after the initial nil check, while merging its value.
+		*r.dst = nil
+		return nil
+	}
+}
+
+func TestIssue303MapResetDuringMerge(t *testing.T) {
+	dst := map[string]struct{}{"x": {}, "old": {}}
+	src := map[string]struct{}{"x": {}}
+	if err := mergo.Merge(&dst, src, mergo.WithOverride, mergo.WithTransformers(issue303ResetMap{&dst})); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(dst, src) {
+		t.Fatalf("got %v, want %v", dst, src)
+	}
+}
