@@ -17,7 +17,7 @@ jobs:
       - name: Build Docker image
         run: |
           docker version
-          python3 infra/helper.py build_image --pull mergo
+          python3 infra/helper.py build_image --no-pull mergo
           docker run --rm --entrypoint git gcr.io/oss-fuzz/mergo rev-parse HEAD
       - name: Compile targets
         run: python3 infra/helper.py build_fuzzers --sanitizer address mergo
@@ -30,7 +30,7 @@ jobs:
             dir="$PWD/build/corpus/mergo/$target"
             mkdir -p "$dir"
             unzip "build/out/mergo/${target}_seed_corpus.zip" -d "$dir"
-            python3 infra/helper.py run_fuzzer --corpus-dir "$dir" mergo "$target" -runs=100
+            python3 infra/helper.py run_fuzzer --corpus-dir "$dir" mergo "$target" -- -runs=100
           done
       - name: Build and verify coverage
         run: |
