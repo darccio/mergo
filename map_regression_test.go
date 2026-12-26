@@ -148,12 +148,50 @@ func TestRegressionMapPointer(t *testing.T) {
 			t.Fatalf("dst=%v err=%v", dst, err)
 		}
 	})
-	t.Run("pointerField", func(t *testing.T) {
-		dst := struct{ Value *int }{&value}
-		if err := mergo.Map(&dst, map[string]any{"value": (*int)(nil)}); err != nil || dst.Value != nil {
-			t.Fatalf("dst=%v err=%v", dst, err)
-		}
-	})
+}
+
+func TestRegressionMapEmptyValuePolicy(t *testing.T) {
+	type record struct {
+		Entries map[string]int
+		Pointer *int
+		Number  int
+	}
+	value := 42
+	src := map[string]any{"child": map[string]any{
+		"entries": map[string]int{},
+		"pointer": (*int)(nil),
+		"number":  0,
+	}}
+	for _, tc := range []struct {
+		name    string
+		mapFunc func(any, any, ...func(*mergo.Config)) error
+		opts    []func(*mergo.Config)
+		clear   bool
+		number  int
+	}{
+		{"default", mergo.Map, nil, false, 42},
+		{"override", mergo.Map, []func(*mergo.Config){mergo.WithOverride}, false, 0},
+		{"legacyOverride", mergo.MapWithOverwrite, nil, false, 0},
+		{"overwriteEmpty", mergo.Map, []func(*mergo.Config){mergo.WithOverwriteWithEmptyValue}, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dst := struct{ Child record }{record{map[string]int{"keep": 1}, &value, 42}}
+			if err := tc.mapFunc(&dst, src, tc.opts...); err != nil {
+				t.Fatal(err)
+			}
+			got := dst.Child
+			if tc.clear {
+				if len(got.Entries) != 0 || got.Pointer != nil {
+					t.Errorf("expected entries and pointer to be cleared, got %+v", got)
+				}
+			} else if got.Entries["keep"] != 1 || got.Pointer != &value {
+				t.Errorf("expected entries and pointer to be preserved, got %+v", got)
+			}
+			if got.Number != tc.number {
+				t.Errorf("number = %d, want %d", got.Number, tc.number)
+			}
+		})
+	}
 }
 
 func TestRegressionNilMapDestination(t *testing.T) {
