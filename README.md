@@ -54,15 +54,15 @@ Also a lovely [comune](http://en.wikipedia.org/wiki/Mergo) (municipality) in the
 
 ## Status
 
-Mergo is stable and frozen, ready for production. Check a short list of the projects using at large scale it [here](https://github.com/darccio/mergo#mergo-in-the-wild).
+Mergo v1 is in maintenance mode. Bug fixes, compatibility improvements and narrowly scoped opt-in safeguards may be included in v1 releases. New merge semantics and broader API changes are reserved for v2.
 
-No new features are accepted. They will be considered for a future v2 that improves the implementation and fixes bugs for corner cases.
+The v1.1.0 release line requires Go 1.18 or later. See the [migration guide](docs/migration.md) for upgrade checks and the [options guide](docs/options.md) for preserving missing map keys.
 
 ### Important notes
 
 #### 1.0.0
 
-In [1.0.0](//github.com/darccio/mergo/releases/tag/1.0.0) Mergo moves to a vanity URL `dario.cat/mergo`. No more v1 versions will be released.
+In [1.0.0](//github.com/darccio/mergo/releases/tag/1.0.0) Mergo moves to a vanity URL `dario.cat/mergo`.
 
 If the vanity URL is causing issues in your project due to a dependency pulling Mergo - it isn't a direct dependency in your project - it is recommended to use [replace](https://github.com/golang/go/wiki/Modules#when-should-i-use-the-replace-directive) to pin the version to the last one with the old import URL:
 

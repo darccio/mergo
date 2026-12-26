@@ -8,11 +8,11 @@ feed: false
 
 A transformer customizes merging for an exact Go type. Pass an implementation of `mergo.Transformers` to `mergo.WithTransformers`. Its `Transformer(reflect.Type)` method returns a callback for a type it handles, and `nil` for types that should use normal merging.
 
-A matching callback replaces normal processing for that value, including traversal into its children. It owns the decision to keep, replace, append, or reject the source. The callback receives reflected destination and source values, but does not receive Mergo's `Config`. This behavior follows the [v1.0.2 dispatch code](https://github.com/darccio/mergo/blob/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7/merge.go).
+A matching callback replaces normal processing for that value, including traversal into its children. It owns the decision to keep, replace, append, or reject the source. The callback receives reflected destination and source values, but does not receive Mergo's `Config`. This behavior follows the [dispatch code](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/merge.go).
 
 ## Merge time.Time using IsZero
 
-`time.Time` has unexported fields and its own `IsZero` method. A default merge does not fill a zero `time.Time` field, while `WithOverride` can replace a non-zero time with a zero source. A transformer makes the intended rule explicit. [Issue #52](https://github.com/darccio/mergo/issues/52) and its [regression tests](https://github.com/darccio/mergo/blob/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7/issue52_test.go) document this distinction.
+`time.Time` has unexported fields and its own `IsZero` method. A default merge does not fill a zero `time.Time` field, while `WithOverride` can replace a non-zero time with a zero source. A transformer makes the intended rule explicit. [Issue #52](https://github.com/darccio/mergo/issues/52) and its [regression tests](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/issue52_test.go) document this distinction.
 
 This transformer fills a zero destination with a non-zero source. When its own `Overwrite` field is true, it also replaces a non-zero destination. It always preserves the destination if the source is zero. It checks `CanSet` before assigning and compares the exact type, so named types based on `time.Time` need their own handler.
 
@@ -119,6 +119,12 @@ func ExampleMerge_transformerError() {
 ```
 
 The example also shows that merging is **not transactional**: `Name` was assigned before the port transformer rejected the source. Map iteration order is unspecified, so do not rely on a particular partial result from a failed map merge. Validate before merging, or merge into an independent copy and replace the original only after success when atomic changes are required. A shallow struct copy does not isolate pointers, maps, or slice backing arrays.
+
+## Slices in map entries
+
+For an existing map entry, Mergo can dispatch a transformer when the source and destination hold non-nil slices of the same concrete type. The callback receives a settable copy of the destination slice header. On success Mergo writes the result back to the map and skips built-in append, deep-copy and replacement logic for that entry.
+
+The backing array may still be shared. Returning an error prevents the header write-back but cannot undo edits to shared elements. Missing keys and nil slices use the built-in rules. See the [precedence tests](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/map_slice_transformer_options_test.go).
 
 ## Reflection boundaries
 

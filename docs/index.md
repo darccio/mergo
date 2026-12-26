@@ -8,12 +8,14 @@ feed: false
 
 Mergo fills empty destination values from a source of the same type. It is useful for layering configuration defaults over values an application already has. It mutates the destination; it is not a general deep-copy or validation library.
 
-These guides describe **v1.0.2**. Mergo v1 is stable and frozen for production use; new features are reserved for a future major version. The [API reference](https://pkg.go.dev/dario.cat/mergo@v1.0.2) remains the reference for signatures.
+These guides target **v1.1.0** and Go 1.18 or later. Mergo v1 is in maintenance mode. Bug fixes, compatibility improvements and narrowly scoped opt-in safeguards may be included in v1 releases. New merge semantics and broader API changes are reserved for v2.
 
 ## Install
 
+Use the pinned command after the tag is published. Until then, use the [latest published release](https://github.com/darccio/mergo/releases/latest) for production.
+
 ```sh
-go get dario.cat/mergo@v1.0.2
+go get dario.cat/mergo@v1.1.0
 ```
 
 Import `dario.cat/mergo`, without a `/v1` suffix. Existing users of `github.com/imdario/mergo` should read the [migration guide](migration.md) before updating.
@@ -57,9 +59,9 @@ An empty scalar is `false`, a numeric zero, or an empty string. Maps and slices 
 
 ## Merge and Map
 
-`Merge` accepts same-type structs, maps, and slices. It recursively visits exported struct fields and maps, subject to the [limitations in the FAQ](faq.md). A merge does not delete destination map keys by default.
+`Merge` accepts same-type structs, maps, and slices. It recursively visits exported struct fields and maps, subject to the [limitations in the FAQ](faq.md). By default, `Merge` retains destination-only keys.
 
-`Map` maps between a struct and `map[string]interface{}`. It changes the first letter of a key to match a field, or lowercases the first letter of a field to make a map key. It does not interpret JSON tags or convert number types. Start with an initialized map when mapping a struct to a map. [The mapping example and boundaries](faq.md#can-map-convert-json-numbers-or-use-json-tags) show both directions.
+`Map` maps between a struct and `map[string]interface{}`. It changes the first letter of a key to match a field, or lowercases the first letter of a field to make a map key. It does not interpret JSON tags or convert number types. In the map-to-struct direction, a partial update can delete keys in a map field even without options. Use [WithPreserveMissingMapKeys](options.md#preserving-missing-map-keys) to retain them. [The mapping example and boundaries](faq.md#can-map-convert-json-numbers-or-use-json-tags) show both directions.
 
 Use `Merge(..., WithOverride)` or `Map(..., WithOverride)` in new code. `MergeWithOverwrite` and `MapWithOverwrite` are deprecated convenience wrappers.
 
@@ -71,11 +73,11 @@ The Go code blocks are examples from [docs_example_test.go](https://github.com/d
 go test ./... -run '^Example' -count=1
 ```
 
-Behavior in these guides is checked against the [v1.0.2 implementation](https://github.com/darccio/mergo/blob/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7/merge.go) and [emptiness rules](https://github.com/darccio/mergo/blob/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7/mergo.go). Code examples use deterministic output instead of the current time or map iteration order.
+See the [merge implementation](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/merge.go) and [emptiness rules](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/mergo.go). Code examples use deterministic output instead of the current time or map iteration order.
 
 ## Project links
 
-- [API reference](https://pkg.go.dev/dario.cat/mergo@v1.0.2)
+- [API reference](https://pkg.go.dev/dario.cat/mergo)
 - [Source repository](https://github.com/darccio/mergo)
 - [Releases](https://github.com/darccio/mergo/releases)
 - [Report a bug](https://github.com/darccio/mergo/issues)
