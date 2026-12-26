@@ -15,7 +15,7 @@ jobs:
       contents: read # for actions/checkout to fetch code
     steps:
       - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Setup Go
@@ -27,7 +27,7 @@ jobs:
       - name: Test
         run: go test -v -race -covermode atomic -coverprofile=covprofile ./...
       - name: Coverage
-        uses: coverallsapp/github-action@648a8eb78e6d50909eff900e4ec85cab4524a45b # v2.3.6
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           file: covprofile
           format: golang
