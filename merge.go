@@ -220,6 +220,11 @@ func deepMergeValue(dst, src reflect.Value, visited *mergeVisits, depth int, con
 						if typeCheck && srcSlice.Type() != dstSlice.Type() {
 							return fmt.Errorf("cannot override two slices with different type (%s, %s)", srcSlice.Type(), dstSlice.Type())
 						}
+						// Skip both map assignments when an empty source would discard elements.
+						if srcSlice.Len() == 0 && dstSlice.Kind() == reflect.Slice && dstSlice.Len() > 0 &&
+							!overwriteWithEmptySrc && !overwriteSliceWithEmptySrc {
+							continue
+						}
 						dstSlice = srcSlice
 					} else if config.AppendSlice {
 						if srcSlice.Type() != dstSlice.Type() {
