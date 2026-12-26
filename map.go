@@ -31,12 +31,12 @@ func isExported(field reflect.StructField) bool {
 // Traverses recursively both values, assigning src's fields values to dst.
 // The map argument tracks comparisons that have already been seen, which allows
 // short circuiting on recursive types.
-func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, config *Config) (err error) {
+func deepMap(dst, src reflect.Value, visited *mergeVisits, depth int, config *Config) (err error) {
 	overwrite := config.Overwrite
 	if dst.CanAddr() {
 		addr := dst.UnsafeAddr()
 		h := 17 * addr
-		seen := visited[h]
+		seen := visited.addresses[h]
 		typ := dst.Type()
 		for p := seen; p != nil; p = p.next {
 			if p.ptr == addr && p.typ == typ {
@@ -44,7 +44,7 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 			}
 		}
 		// Remember, remember...
-		visited[h] = &visit{typ, seen, addr}
+		visited.addresses[h] = &visit{typ, seen, addr}
 	}
 	zeroValue := reflect.Value{}
 	switch dst.Kind() {
@@ -84,6 +84,7 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 			dst = dst.Elem()
 		}
 		for key := range srcMap {
+			config.overwriteWithEmptyValue = true
 			srcValue := srcMap[key]
 			fieldName := changeInitialCase(key, unicode.ToUpper)
 			dstElement := dst.FieldByName(fieldName)
@@ -102,32 +103,13 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 					continue
 				}
 				srcKind = reflect.TypeOf(srcElement.Interface()).Kind()
-			} else if dstKind == reflect.Pointer {
-				// Can this work? I guess it can't.
-				if srcKind != reflect.Pointer && srcElement.CanAddr() {
-					srcPtr := srcElement.Addr()
-					srcElement = reflect.ValueOf(srcPtr)
-					srcKind = reflect.Pointer
-				}
 			}
 
 			if !srcElement.IsValid() {
 				continue
 			}
 			if srcKind == dstKind {
-				fieldConfig := config
-				switch dstKind {
-				case reflect.Bool, reflect.String,
-					reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-					reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
-					reflect.Float32, reflect.Float64:
-					// An explicit scalar zero can be mapped without enabling
-					// destructive empty-value handling for recursive merges.
-					scalarConfig := *config
-					scalarConfig.overwriteWithEmptyValue = true
-					fieldConfig = &scalarConfig
-				}
-				if err = deepMerge(dstElement, srcElement, visited, depth+1, fieldConfig); err != nil {
+				if err = deepMerge(dstElement, srcElement, visited, depth+1, config); err != nil {
 					return
 				}
 			} else if dstKind == reflect.Interface && dstElement.Kind() == reflect.Interface {
@@ -155,9 +137,10 @@ func deepMap(dst, src reflect.Value, visited map[uintptr]*visit, depth int, conf
 // If dst is a map, keys will be src fields' names in lower camel case.
 // Missing key in src that doesn't match a field in dst will be skipped. This
 // doesn't apply if dst is a map.
-// When mapping into a struct, WithOverride allows explicit scalar zeros to
-// replace nonzero values. Deleting absent keys from a merged map field or
-// clearing a pointer field with a typed nil requires WithOverwriteWithEmptyValue.
+// When mapping a map into a struct, v1 enables empty-value handling for
+// matched fields. Even without WithOverride, this can clear a pointer from
+// a typed nil or delete destination-only keys in a map field. Use
+// WithPreserveMissingMapKeys to prevent that key deletion.
 // This is separated method from Merge because it is cleaner and it keeps sane
 // semantics: merging equal types, mapping different (restricted) types.
 func Map(dst, src interface{}, opts ...func(*Config)) error {
@@ -194,7 +177,7 @@ func _map(dst, src interface{}, opts ...func(*Config)) error {
 		if vSrc.Kind() == reflect.Map && !vSrc.Type().Key().AssignableTo(vDst.Type().Key()) {
 			return ErrDifferentArgumentsTypes
 		}
-		return deepMerge(vDst, vSrc, make(map[uintptr]*visit), 0, config)
+		return deepMerge(vDst, vSrc, &mergeVisits{addresses: make(map[uintptr]*visit)}, 0, config)
 	}
 	switch vSrc.Kind() {
 	case reflect.Struct:
@@ -208,5 +191,5 @@ func _map(dst, src interface{}, opts ...func(*Config)) error {
 	default:
 		return ErrNotSupported
 	}
-	return deepMap(vDst, vSrc, make(map[uintptr]*visit), 0, config)
+	return deepMap(vDst, vSrc, &mergeVisits{addresses: make(map[uintptr]*visit)}, 0, config)
 }
