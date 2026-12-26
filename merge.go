@@ -79,7 +79,13 @@ func (v *mergeVisits) seenMap(pair mapPair) bool {
 
 // Traverses recursively both values, assigning src's fields values to dst.
 // visited tracks addresses and map pairs to short circuit repeated work.
-func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *Config) (err error) {
+func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *Config) error {
+	return deepMergeValue(dst, src, visited, depth, config, "")
+}
+
+// mappedField is set only for a direct map-to-struct field. Recursive merges
+// use deepMerge so adaptation does not leak into unrelated slice operations.
+func deepMergeValue(dst, src reflect.Value, visited *mergeVisits, depth int, config *Config, mappedField string) (err error) {
 	overwrite := config.Overwrite
 	typeCheck := config.TypeCheck
 	overwriteWithEmptySrc := config.overwriteWithEmptyValue
@@ -273,7 +279,19 @@ func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *
 		if !dst.CanSet() {
 			break
 		}
-		if (!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc || overwriteSliceWithEmptySrc) && (overwrite || isEmptyValue(dst, !config.ShouldNotDereference)) && !config.AppendSlice && !sliceDeepCopy {
+		replace := !config.AppendSlice && !sliceDeepCopy &&
+			(!isEmptyValue(src, !config.ShouldNotDereference) || overwriteWithEmptySrc || overwriteSliceWithEmptySrc) &&
+			(overwrite || isEmptyValue(dst, !config.ShouldNotDereference))
+		// Transformers have already seen the original source. Only operations
+		// that consume the whole slice need to validate every element.
+		if mappedField != "" && (replace || config.AppendSlice) &&
+			src.Type() == reflect.TypeOf([]any(nil)) && !src.Type().AssignableTo(dst.Type()) {
+			src, err = mapSliceElements(dst.Type(), src)
+			if err != nil {
+				return fmt.Errorf("field %s: %w", mappedField, err)
+			}
+		}
+		if replace {
 			dst.Set(src)
 		} else if config.AppendSlice {
 			if src.Type() != dst.Type() {

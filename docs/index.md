@@ -73,7 +73,7 @@ The Go code blocks are examples from [docs_example_test.go](https://github.com/d
 go test ./... -run '^Example' -count=1
 ```
 
-See the [merge implementation](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/merge.go) and [emptiness rules](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/mergo.go). Code examples use deterministic output instead of the current time or map iteration order.
+See the [merge implementation](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/merge.go) and [emptiness rules](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/mergo.go). Code examples use deterministic output instead of the current time or map iteration order.
 
 ## Project links
 

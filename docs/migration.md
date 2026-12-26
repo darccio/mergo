@@ -14,8 +14,8 @@ The v1.1.0 line requires Go 1.18 or later. The module path is unchanged. Check y
 
 - For partial map updates, review [key preservation](options.md#preserving-missing-map-keys). Existing defaults stay in place. Add `WithPreserveMissingMapKeys` if omitted keys must survive.
 - Check [transformers for slices in maps](transformers.md#slices-in-map-entries). A matching transformer can now run before the built-in slice options.
-- Check errors from `Map` and `Merge`. Typed nil top-level pointers return `ErrNilArguments`. An incompatible source field cannot overwrite a settable map field and returns `ErrDifferentArgumentsTypes` when override is requested.
-- Repeated visits to the same map pair no longer append the same slice twice. Test configurations that share nested maps.
+- Check errors from `Map` and `Merge`. Typed nil top-level pointers return `ErrNilArguments`. When mapping between structs with override enabled, a non-map source field targeting a settable map field returns `ErrDifferentArgumentsTypes`. When mapping a map into a struct, a field kind mismatch such as an integer supplied for a map field returns a formatted type mismatch error. That error does not wrap this sentinel, so `errors.Is` will not match it.
+- Mergo tracks the underlying source and destination maps and their respective types. Repeated visits to the same pair with the same types skip traversal. Views through different defined map types count as distinct pairs, so `WithAppendSlice` can append twice through those views.
 
 ## Recognize the module-path mismatch
 

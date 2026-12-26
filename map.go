@@ -109,7 +109,7 @@ func deepMap(dst, src reflect.Value, visited *mergeVisits, depth int, config *Co
 				continue
 			}
 			if srcKind == dstKind {
-				if err = deepMerge(dstElement, srcElement, visited, depth+1, config); err != nil {
+				if err = deepMergeValue(dstElement, srcElement, visited, depth+1, config, fieldName); err != nil {
 					return
 				}
 			} else if dstKind == reflect.Interface && dstElement.Kind() == reflect.Interface {
@@ -128,6 +128,30 @@ func deepMap(dst, src reflect.Value, visited *mergeVisits, depth int, config *Co
 	return
 }
 
+// Build the whole slice before deepMerge can change the destination.
+func mapSliceElements(t reflect.Type, src reflect.Value) (reflect.Value, error) {
+	if src.IsNil() {
+		return reflect.Zero(t), nil
+	}
+	out := reflect.MakeSlice(t, src.Len(), src.Len())
+	elem := t.Elem()
+	for i := 0; i < src.Len(); i++ {
+		v := src.Index(i).Elem()
+		if !v.IsValid() {
+			switch elem.Kind() {
+			case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice, reflect.UnsafePointer:
+				continue
+			}
+			return reflect.Value{}, fmt.Errorf("element %d: nil is not assignable to %v", i, elem)
+		}
+		if !v.Type().AssignableTo(elem) {
+			return reflect.Value{}, fmt.Errorf("element %d: %v is not assignable to %v", i, v.Type(), elem)
+		}
+		out.Index(i).Set(v)
+	}
+	return out, nil
+}
+
 // Map sets fields' values in dst from src.
 // src can be a map with string keys or a struct. dst must be the opposite:
 // if src is a map, dst must be a valid pointer to struct. If src is a struct,
@@ -137,6 +161,11 @@ func deepMap(dst, src reflect.Value, visited *mergeVisits, depth int, config *Co
 // If dst is a map, keys will be src fields' names in lower camel case.
 // Missing key in src that doesn't match a field in dst will be skipped. This
 // doesn't apply if dst is a map.
+// For replacement and append, Map accepts []any when each element is
+// assignable to the destination element type. A nil element requires a
+// type that admits nil. An incompatible element leaves that slice unchanged.
+// Matching transformers receive the original source. WithSliceDeepCopy
+// on its own visits only overlapping indices without this conversion.
 // When mapping a map into a struct, v1 enables empty-value handling for
 // matched fields. Even without WithOverride, this can clear a pointer from
 // a typed nil or delete destination-only keys in a map field. Use

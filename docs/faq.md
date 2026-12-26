@@ -12,11 +12,11 @@ These answers describe v1.1.0 and link to implementation or regression tests whe
 
 Those values count as empty in ordinary scalar fields, so Mergo cannot distinguish an explicit zero from an omitted value. `WithOverride` still skips an empty scalar source field. `WithOverwriteWithEmptyValue` allows clearing fields, and can delete destination-only map keys. Add `WithPreserveMissingMapKeys` if those keys should survive. For a field where an explicit `false` or `0` means something different from absence, use a pointer and `WithoutDereference` during default merging. [The options examples](options.md#pointer-defaults-and-identity) demonstrate both target mutation and pointer assignment.
 
-The emptiness rules are implemented in [mergo.go](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/mergo.go). Mergo does not automatically call an arbitrary type's `IsZero` method.
+The emptiness rules are implemented in [mergo.go](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/mergo.go). Mergo does not automatically call an arbitrary type's `IsZero` method.
 
 ## Why aren't struct fields inside maps merged?
 
-A struct returned by a map lookup is not addressable, so Mergo cannot set its fields through reflection. An existing struct map value is preserved by a default merge; `WithOverride` can replace the whole map entry instead of combining its fields. [Closed issue #90](https://github.com/darccio/mergo/issues/90) and [its regression test](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/issue90_test.go) illustrate the addressability boundary.
+A struct returned by a map lookup is not addressable, so Mergo cannot set its fields through reflection. An existing struct map value is preserved by a default merge; `WithOverride` can replace the whole map entry instead of combining its fields. [Closed issue #90](https://github.com/darccio/mergo/issues/90) and [its regression test](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/issue90_test.go) illustrate the addressability boundary.
 
 Imports: `fmt` and `dario.cat/mergo`.
 
@@ -101,9 +101,11 @@ Choose append, replacement, or an explicit application-specific loop according t
 
 `Map` uses Go field names, not JSON tags. It capitalizes the first letter of map keys to locate struct fields; struct-to-map mapping lowercases the first letter of field names. Nested struct values mapped into a map remain struct values; they are not recursively converted into maps.
 
-For JSON arrays decoded as `[]any`, see [#341](https://github.com/darccio/mergo/pull/341) for the v1.1.0 change. It supports assigning and appending directly assignable elements to a typed slice field. A nil element requires a type that admits nil. An incompatible element returns an indexed error before the slice is changed.
+When mapping a map entry into a typed slice field, the built-in replacement and append paths accept `[]any` if each element is assignable to the destination element type. A nil element requires a type that admits nil. For example, mapping `[]any{1, "bad"}` into an empty `[]int` field returns an error at index 1 and leaves that slice unchanged. Other fields may already have changed.
 
-No automatic numeric conversion takes place. For example, standard `encoding/json` decoding into `map[string]interface{}` produces `float64` numbers, which do not match an `int` or `uint16` struct field. Decode directly into a typed struct, or convert and validate values before mapping. [Closed issue #138](https://github.com/darccio/mergo/issues/138) and [its type-mismatch test](https://github.com/darccio/mergo/blob/1eff5a7e6fde4c66eed766051d81d8a64678fe7f/issue138_test.go) capture this case.
+An eligible transformer receives the original source before adaptation. With `WithSliceDeepCopy` alone, Mergo processes only overlapping indices. If you also specify `WithAppendSlice`, append takes precedence. See the [mapping regression tests](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/issue257_test.go).
+
+No automatic numeric conversion takes place. For example, standard `encoding/json` decoding into `map[string]interface{}` produces `float64` numbers, which do not match an `int` or `uint16` struct field. Decode directly into a typed struct, or convert and validate values before mapping. [Closed issue #138](https://github.com/darccio/mergo/issues/138) and [its type-mismatch test](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/issue138_test.go) capture this case.
 
 Imports: `fmt` and `dario.cat/mergo`.
 
