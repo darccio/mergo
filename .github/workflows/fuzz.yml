@@ -1,0 +1,68 @@
+name: Fuzz
+
+# The regular tests workflow already replays the seed corpus on every PR.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/fuzz.yml'
+  schedule:
+    - cron: '17 2 * * *'
+    - cron: '37 4 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Discover root package fuzz targets
+        id: list
+        shell: bash
+        run: |
+          targets=$(go test -list '^Fuzz' . | grep -E '^Fuzz[A-Za-z0-9_]*$' | jq -Rsc 'split("\n") | map(select(length > 0)) | unique')
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target: ${{ fromJSON(needs.discover.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Run fuzz target
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          DURATION: ${{ github.event_name == 'pull_request' && '1s' || github.event.schedule == '37 4 * * 0' && '15m' || '2m' }}
+        run: |
+          go test -run '^$' -fuzz "^${TARGET}$" -fuzztime="$DURATION" -timeout=22m -parallel=2 .
+      - name: Save failing inputs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fuzz-${{ matrix.target }}-${{ github.run_attempt }}
+          path: testdata/fuzz/${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 14
