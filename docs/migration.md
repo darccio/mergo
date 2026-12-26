@@ -10,7 +10,7 @@ Since v1.0.0, Mergo declares its module path as `dario.cat/mergo`. The GitHub re
 
 ## Upgrade from v1.0.2
 
-The v1.1.0 line requires Go 1.18 or later. The module path is unchanged. Check your build images and CI before upgrading. The pinned install and verification commands below apply once v1.1.0 is published.
+The v1.1.0 line requires Go 1.18 or later. The module path is unchanged. Check your build images and CI before upgrading. The commands below install and verify v1.1.0.
 
 - For partial map updates, review [key preservation](options.md#preserving-missing-map-keys). Existing defaults stay in place. Add `WithPreserveMissingMapKeys` if omitted keys must survive.
 - If you use `WithOverride` to clear non-empty slices in maps with an empty source slice, add [`WithOverrideEmptySlice`](options.md#empty-slices). This also applies to a typed nil slice inside a non-nil interface. Direct nil map values still overwrite as before.
