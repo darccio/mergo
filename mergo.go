@@ -35,6 +35,30 @@ type visit struct {
 
 // From src/pkg/encoding/json/encode.go.
 func isEmptyValue(v reflect.Value, shouldDereference bool) bool {
+	type pointerIdentity struct {
+		typ  reflect.Type
+		addr uintptr
+	}
+	seen := make(map[pointerIdentity]struct{})
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return true
+		}
+		if !shouldDereference {
+			return false
+		}
+		// A dereference cycle must revisit a pointer: an interface cannot
+		// directly contain another interface. Treat a cycle as non-empty.
+		if v.Kind() == reflect.Pointer {
+			id := pointerIdentity{v.Type(), v.Pointer()}
+			if _, ok := seen[id]; ok {
+				return false
+			}
+			seen[id] = struct{}{}
+		}
+		v = v.Elem()
+	}
+
 	switch v.Kind() {
 	case reflect.Array, reflect.Map, reflect.Slice, reflect.String:
 		return v.Len() == 0
@@ -46,14 +70,6 @@ func isEmptyValue(v reflect.Value, shouldDereference bool) bool {
 		return v.Uint() == 0
 	case reflect.Float32, reflect.Float64:
 		return v.Float() == 0
-	case reflect.Interface, reflect.Pointer:
-		if v.IsNil() {
-			return true
-		}
-		if shouldDereference {
-			return isEmptyValue(v.Elem(), shouldDereference)
-		}
-		return false
 	case reflect.Func:
 		return v.IsNil()
 	case reflect.Invalid:
