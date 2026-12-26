@@ -17,6 +17,7 @@ All types of contributions are encouraged and valued. See the [Table of Contents
 - [Code of Conduct](#code-of-conduct)
 - [I Have a Question](#i-have-a-question)
 - [I Want To Contribute](#i-want-to-contribute)
+- [Commit signing](#commit-signing)
 - [Reporting Bugs](#reporting-bugs)
 - [Suggesting Enhancements](#suggesting-enhancements)
 
@@ -46,6 +47,24 @@ We will then take care of the issue as soon as possible.
 
 > ### Legal Notice <!-- omit in toc -->
 > When contributing to this project, you must agree that you have authored 100% of the content, that you have the necessary rights to the content and that the content you contribute may be provided under the project license.
+
+### Commit signing
+
+Every commit in a pull request must be cryptographically signed and show
+as **Verified** on GitHub. This includes commits added when you update
+your branch. Please check the **Commits** tab before requesting review.
+
+[Set up commit signing](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits)
+with GPG, SSH, or S/MIME and register your signing key with GitHub.
+Once configured, sign individual commits with `git commit -S` or enable
+signing by default in your local clone:
+
+```sh
+git config --local commit.gpgsign true
+```
+
+The lowercase `-s` flag only adds a `Signed-off-by` trailer. It does not
+create a cryptographic signature.
 
 ### Reporting Bugs
 
