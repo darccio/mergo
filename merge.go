@@ -42,39 +42,96 @@ type Transformers interface {
 	Transformer(reflect.Type) func(dst, src reflect.Value) error
 }
 
+type mapPointers struct {
+	dst, src unsafe.Pointer
+}
+
 type mapPair struct {
 	dst, src         unsafe.Pointer
 	dstType, srcType reflect.Type
 }
 
-type mergeVisits struct {
-	addresses map[uintptr]*visit
-	small     [4]mapPair
-	count     int
-	maps      map[mapPair]struct{}
+// A destination address can identify both a struct and its first field.
+type addressVisit struct {
+	ptr uintptr
+	typ reflect.Type
 }
 
-// seenMap records a pair once. Keep small merges allocation-free and
-// bound the linear scan for larger graphs.
-func (v *mergeVisits) seenMap(pair mapPair) bool {
-	for _, prev := range v.small[:v.count] {
-		if prev == pair {
+// The zero value tracks one merge. Keep common visits inline and hash
+// only the overflow so the linear scans stay bounded on large graphs.
+type mergeVisits struct {
+	smallAddresses [8]addressVisit
+	addressCount   int
+	addresses      map[addressVisit]struct{}
+
+	smallMaps [24]mapPair
+	mapCount  int
+
+	overflowDst, overflowSrc reflect.Type
+	overflow                 map[mapPointers]struct{}
+	other                    map[mapPair]struct{}
+}
+
+func (v *mergeVisits) seenAddress(dst reflect.Value) bool {
+	key := addressVisit{dst.UnsafeAddr(), dst.Type()}
+	for i := 0; i < v.addressCount; i++ {
+		if v.smallAddresses[i] == key {
 			return true
 		}
 	}
-	if v.count < len(v.small) {
-		v.small[v.count] = pair
-		v.count++
+	if v.addressCount < len(v.smallAddresses) {
+		v.smallAddresses[v.addressCount] = key
+		v.addressCount++
 		return false
 	}
-	if _, ok := v.maps[pair]; ok {
+	if _, ok := v.addresses[key]; ok {
 		return true
 	}
-	if v.maps == nil {
-		v.maps = make(map[mapPair]struct{})
+	if v.addresses == nil {
+		v.addresses = make(map[addressVisit]struct{})
 	}
-	v.maps[pair] = struct{}{}
+	v.addresses[key] = struct{}{}
 	return false
+}
+
+// Map entries may be unaddressable. Compare the underlying pointers first,
+// then distinguish different typed views of the same pair of maps.
+func (v *mergeVisits) seenMap(dst, src reflect.Value) bool {
+	d, s := dst.UnsafePointer(), src.UnsafePointer()
+	if d == nil || s == nil {
+		return false
+	}
+	for i := 0; i < v.mapCount; i++ {
+		prev := &v.smallMaps[i]
+		if prev.dst == d && prev.src == s && prev.dstType == dst.Type() && prev.srcType == src.Type() {
+			return true
+		}
+	}
+	if v.mapCount < len(v.smallMaps) {
+		slot := &v.smallMaps[v.mapCount]
+		slot.dst, slot.src = d, s
+		slot.dstType, slot.srcType = dst.Type(), src.Type()
+		v.mapCount++
+		return false
+	}
+	// Sibling maps usually share both types. Store those types once
+	// instead of hashing two reflect.Type values on every insertion.
+	if v.overflow == nil {
+		v.overflowDst, v.overflowSrc = dst.Type(), src.Type()
+		v.overflow = make(map[mapPointers]struct{}, len(v.smallMaps))
+	}
+	if v.overflowDst == dst.Type() && v.overflowSrc == src.Type() {
+		// Inserting an existing pair leaves the set size unchanged.
+		n := len(v.overflow)
+		v.overflow[mapPointers{d, s}] = struct{}{}
+		return len(v.overflow) == n
+	}
+	if v.other == nil {
+		v.other = make(map[mapPair]struct{})
+	}
+	n := len(v.other)
+	v.other[mapPair{d, s, dst.Type(), src.Type()}] = struct{}{}
+	return len(v.other) == n
 }
 
 // Traverses recursively both values, assigning src's fields values to dst.
@@ -95,18 +152,8 @@ func deepMergeValue(dst, src reflect.Value, visited *mergeVisits, depth int, con
 	if !src.IsValid() {
 		return
 	}
-	if dst.CanAddr() {
-		addr := dst.UnsafeAddr()
-		h := 17 * addr
-		seen := visited.addresses[h]
-		typ := dst.Type()
-		for p := seen; p != nil; p = p.next {
-			if p.ptr == addr && p.typ == typ {
-				return nil
-			}
-		}
-		// Remember, remember...
-		visited.addresses[h] = &visit{typ, seen, addr}
+	if dst.CanAddr() && visited.seenAddress(dst) {
+		return nil
 	}
 
 	if config.Transformers != nil && !isReflectNil(dst) && dst.IsValid() {
@@ -149,15 +196,36 @@ func deepMergeValue(dst, src reflect.Value, visited *mergeVisits, depth int, con
 		// before descending so both cycles and shared subgraphs stop here.
 		// An unexported field cannot supply entries. Recording it would
 		// prevent a later exported alias from merging the same pair.
-		if src.CanInterface() && !dst.IsNil() && !src.IsNil() {
-			pair := mapPair{dst.UnsafePointer(), src.UnsafePointer(), dst.Type(), src.Type()}
-			if visited.seenMap(pair) {
-				return nil
-			}
+		if src.CanInterface() && visited.seenMap(dst, src) {
+			return nil
 		}
 
-		for _, key := range src.MapKeys() {
-			srcElement := src.MapIndex(key)
+		var single [1]reflect.Value
+		var keys []reflect.Value
+		var entry reflect.Value
+		if src.Len() == 1 {
+			// A single entry needs no key snapshot across recursive calls.
+			iter := src.MapRange()
+			iter.Next()
+			single[0] = iter.Key()
+			keys = single[:]
+			// Only reuse the value for keys guaranteed to equal themselves.
+			// Other kinds can contain NaN and need the usual MapIndex lookup.
+			switch single[0].Kind() {
+			case reflect.Bool, reflect.String, reflect.Chan, reflect.Pointer, reflect.UnsafePointer,
+				reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+				reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+				entry = iter.Value()
+			}
+		} else {
+			// An aliased source can change while merging earlier entries.
+			keys = src.MapKeys()
+		}
+		for _, key := range keys {
+			srcElement := entry
+			if !srcElement.IsValid() {
+				srcElement = src.MapIndex(key)
+			}
 			if !srcElement.IsValid() {
 				continue
 			}
@@ -466,7 +534,7 @@ func merge(dst, src interface{}, opts ...func(*Config)) error {
 	if vDst.Type() != vSrc.Type() {
 		return ErrDifferentArgumentsTypes
 	}
-	return deepMerge(vDst, vSrc, &mergeVisits{addresses: make(map[uintptr]*visit)}, 0, config)
+	return deepMerge(vDst, vSrc, &mergeVisits{}, 0, config)
 }
 
 // IsReflectNil is the reflect value provided nil
