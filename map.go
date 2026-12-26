@@ -137,6 +137,10 @@ func deepMap(dst, src reflect.Value, visited *mergeVisits, depth int, config *Co
 // If dst is a map, keys will be src fields' names in lower camel case.
 // Missing key in src that doesn't match a field in dst will be skipped. This
 // doesn't apply if dst is a map.
+// When mapping a map into a struct, v1 enables empty-value handling for
+// matched fields. Even without WithOverride, this can clear a pointer from
+// a typed nil or delete destination-only keys in a map field. Use
+// WithPreserveMissingMapKeys to prevent that key deletion.
 // This is separated method from Merge because it is cleaner and it keeps sane
 // semantics: merging equal types, mapping different (restricted) types.
 func Map(dst, src interface{}, opts ...func(*Config)) error {

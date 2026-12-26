@@ -6,14 +6,15 @@ feed: false
 -->
 # Merge options
 
-Pass options after `dst` and `src` to `mergo.Merge` or `mergo.Map`. Options configure a merge; they do not validate every possible input. All functions below are exported in [v1.0.2](https://pkg.go.dev/dario.cat/mergo@v1.0.2).
+Pass options after `dst` and `src` to `mergo.Merge` or `mergo.Map`. Options configure a merge; they do not validate every possible input. `WithPreserveMissingMapKeys` was added after [v1.0.2](https://pkg.go.dev/dario.cat/mergo@v1.0.2).
 
 ## At a glance
 
 | Option | Effect | Important boundary |
 | --- | --- | --- |
 | `WithOverride` | Gives non-empty source scalar struct fields priority | Map entries and opaque structs have different rules |
-| `WithOverwriteWithEmptyValue` | Also copies empty source values; enables override | Deletes destination map keys absent from the source |
+| `WithOverwriteWithEmptyValue` | Also copies empty source values; enables override | Deletes destination-only map keys unless preservation is enabled |
+| `WithPreserveMissingMapKeys` | Keeps destination-only keys during recursive map merges | Does not enable override or protect keys present in the source |
 | `WithOverrideEmptySlice` | Allows nil or empty source slices to be assigned | Needs `WithOverride` to clear a non-empty destination slice |
 | `WithoutDereference` | Treats a non-nil pointer as non-empty | Does not replace an existing pointer to a struct |
 | `WithAppendSlice` | Appends source slice elements after destination elements | No deduplication; takes precedence over slice replacement |
@@ -23,7 +24,7 @@ Pass options after `dst` and `src` to `mergo.Merge` or `mergo.Map`. Options conf
 
 ## Override and empty values
 
-For ordinary scalar struct fields, `WithOverride` still ignores an empty source. Use `WithOverwriteWithEmptyValue` when a source `false`, `0`, empty string, or nil pointer is meant to clear the destination.
+When merging two structs, `Merge` with `WithOverride` skips empty scalar source fields. Use `WithOverwriteWithEmptyValue` when a source `false`, `0`, empty string, or nil pointer is meant to clear the destination.
 
 Imports: `fmt` and `dario.cat/mergo`.
 
@@ -51,7 +52,7 @@ func ExampleMerge_emptyValues() {
 
 `WithOverwriteWithEmptyValue` already enables override, so adding `WithOverride` is unnecessary. On maps it also removes destination keys missing from the source, including in nested maps. Treat it as a potentially destructive operation when you only intend to update a few fields.
 
-Map entries use different rules: `WithOverride` alone can assign a zero-valued source entry. It leaves destination-only keys in place, unlike `WithOverwriteWithEmptyValue`.
+When merging two maps, `WithOverride` alone can assign a zero-valued source entry. It leaves destination-only keys in place, unlike `WithOverwriteWithEmptyValue`.
 
 Imports: `fmt` and `dario.cat/mergo`.
 
@@ -75,6 +76,26 @@ func ExampleMerge_mapOverwrite() {
 ```
 
 Opaque structs such as `time.Time` are another exception: without a [transformer](transformers.md), `WithOverride` can replace them with a zero struct. Do not apply the scalar rule to every type.
+
+## Preserving missing map keys
+
+When `Map` maps a map into a struct, v1 enables empty-value handling for matched fields. Even without options, a partial map can delete unrelated entries in a destination map field, and a typed nil can clear a pointer. With `WithOverride`, an explicit zero can replace a nonzero scalar.
+
+Use `WithPreserveMissingMapKeys` to skip key deletion in recursively merged maps. It works with `Merge` and `Map` and takes precedence over `WithOverwriteWithEmptyValue` in either order. The option leaves the rules for pointers, slices and explicit values unchanged. A present key with a nil value can still replace its entire entry.
+
+Imports: `fmt` and `dario.cat/mergo`.
+
+```go
+func ExampleMap_preserveMissingMapKeys() {
+	dst := struct{ Labels map[string]int }{map[string]int{"keep": 1, "count": 3}}
+	src := map[string]any{"labels": map[string]int{"count": 0}}
+	if err := mergo.Map(&dst, src, mergo.WithOverride, mergo.WithPreserveMissingMapKeys); err != nil {
+		panic(err)
+	}
+	fmt.Println(dst.Labels["keep"], dst.Labels["count"])
+	// Output: 1 0
+}
+```
 
 ## Empty slices
 

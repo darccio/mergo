@@ -324,3 +324,13 @@ func ExampleMerge_transformerError() {
 	fmt.Println(errors.Is(err, errDocsPort), dst.Name, dst.Port)
 	// Output: true service 0
 }
+
+func ExampleMap_preserveMissingMapKeys() {
+	dst := struct{ Labels map[string]int }{map[string]int{"keep": 1, "count": 3}}
+	src := map[string]any{"labels": map[string]int{"count": 0}}
+	if err := mergo.Map(&dst, src, mergo.WithOverride, mergo.WithPreserveMissingMapKeys); err != nil {
+		panic(err)
+	}
+	fmt.Println(dst.Labels["keep"], dst.Labels["count"])
+	// Output: 1 0
+}

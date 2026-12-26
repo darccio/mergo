@@ -35,6 +35,7 @@ type Config struct {
 	overwriteWithEmptyValue      bool
 	overwriteSliceWithEmptyValue bool
 	sliceDeepCopy                bool
+	preserveMissingMapKeys       bool
 }
 
 type Transformers interface {
@@ -259,8 +260,8 @@ func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *
 			}
 		}
 
-		// Ensure that all keys in dst are deleted if they are not in src.
-		if overwriteWithEmptySrc {
+		// Prune destination-only keys unless the caller opted out.
+		if overwriteWithEmptySrc && !config.preserveMissingMapKeys {
 			for _, key := range dst.MapKeys() {
 				srcElement := src.MapIndex(key)
 				if !srcElement.IsValid() {
@@ -384,6 +385,14 @@ func WithOverride(config *Config) {
 func WithOverwriteWithEmptyValue(config *Config) {
 	config.Overwrite = true
 	config.overwriteWithEmptyValue = true
+}
+
+// WithPreserveMissingMapKeys keeps destination-only keys in recursively
+// merged maps, including map fields populated by Map. It takes precedence
+// over WithOverwriteWithEmptyValue regardless of option order. It does
+// not enable override or protect values at keys present in the source.
+func WithPreserveMissingMapKeys(config *Config) {
+	config.preserveMissingMapKeys = true
 }
 
 // WithOverrideEmptySlice will make merge override empty dst slice with empty src slice.
