@@ -256,7 +256,7 @@ func TestDeepMapCycle(t *testing.T) {
 	dst, src := node{}, node{}
 	d, s := dst, src
 	// Exercise cycle detection beyond the inline visit buffer.
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 40; i++ {
 		d["next"], s["next"] = node{}, node{}
 		d, s = d["next"], s["next"]
 	}

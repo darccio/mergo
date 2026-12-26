@@ -33,18 +33,8 @@ func isExported(field reflect.StructField) bool {
 // short circuiting on recursive types.
 func deepMap(dst, src reflect.Value, visited *mergeVisits, depth int, config *Config) (err error) {
 	overwrite := config.Overwrite
-	if dst.CanAddr() {
-		addr := dst.UnsafeAddr()
-		h := 17 * addr
-		seen := visited.addresses[h]
-		typ := dst.Type()
-		for p := seen; p != nil; p = p.next {
-			if p.ptr == addr && p.typ == typ {
-				return nil
-			}
-		}
-		// Remember, remember...
-		visited.addresses[h] = &visit{typ, seen, addr}
+	if dst.CanAddr() && visited.seenAddress(dst) {
+		return nil
 	}
 	zeroValue := reflect.Value{}
 	switch dst.Kind() {
@@ -206,7 +196,7 @@ func _map(dst, src interface{}, opts ...func(*Config)) error {
 		if vSrc.Kind() == reflect.Map && !vSrc.Type().Key().AssignableTo(vDst.Type().Key()) {
 			return ErrDifferentArgumentsTypes
 		}
-		return deepMerge(vDst, vSrc, &mergeVisits{addresses: make(map[uintptr]*visit)}, 0, config)
+		return deepMerge(vDst, vSrc, &mergeVisits{}, 0, config)
 	}
 	switch vSrc.Kind() {
 	case reflect.Struct:
@@ -220,5 +210,5 @@ func _map(dst, src interface{}, opts ...func(*Config)) error {
 	default:
 		return ErrNotSupported
 	}
-	return deepMap(vDst, vSrc, &mergeVisits{addresses: make(map[uintptr]*visit)}, 0, config)
+	return deepMap(vDst, vSrc, &mergeVisits{}, 0, config)
 }
