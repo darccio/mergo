@@ -109,17 +109,7 @@ func deepMap(dst, src reflect.Value, visited *mergeVisits, depth int, config *Co
 				continue
 			}
 			if srcKind == dstKind {
-				// Only adapt map entries that would be assigned or appended.
-				// Leave Merge and heterogeneous map destinations unchanged.
-				if dstKind == reflect.Slice && srcElement.Type() == reflect.TypeOf([]any(nil)) &&
-					!srcElement.Type().AssignableTo(dstElement.Type()) && dstElement.CanSet() &&
-					(overwrite || config.AppendSlice || dstElement.Len() == 0) {
-					srcElement, err = mapSliceElements(dstElement.Type(), srcElement)
-					if err != nil {
-						return fmt.Errorf("field %s: %w", fieldName, err)
-					}
-				}
-				if err = deepMerge(dstElement, srcElement, visited, depth+1, config); err != nil {
+				if err = deepMergeValue(dstElement, srcElement, visited, depth+1, config, fieldName); err != nil {
 					return
 				}
 			} else if dstKind == reflect.Interface && dstElement.Kind() == reflect.Interface {
@@ -171,9 +161,11 @@ func mapSliceElements(t reflect.Type, src reflect.Value) (reflect.Value, error) 
 // If dst is a map, keys will be src fields' names in lower camel case.
 // Missing key in src that doesn't match a field in dst will be skipped. This
 // doesn't apply if dst is a map.
-// Map can populate a typed slice field from []any when each element is
+// For replacement and append, Map accepts []any when each element is
 // assignable to the destination element type. A nil element requires a
 // type that admits nil. An incompatible element leaves that slice unchanged.
+// Matching transformers receive the original source. WithSliceDeepCopy
+// on its own visits only overlapping indices without this conversion.
 // When mapping a map into a struct, v1 enables empty-value handling for
 // matched fields. Even without WithOverride, this can clear a pointer from
 // a typed nil or delete destination-only keys in a map field. Use

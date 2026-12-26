@@ -1,6 +1,7 @@
 package mergo_test
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -63,4 +64,108 @@ func TestIssue257MapNullableElements(t *testing.T) {
 	if !reflect.DeepEqual(dst.Values, []*int{nil, nil, &n}) {
 		t.Fatalf("got %v", dst.Values)
 	}
+}
+
+func TestIssue257TransformerPrecedence(t *testing.T) {
+	rejection := errors.New("rejected by transformer")
+	for _, tc := range []struct {
+		name  string
+		value any
+		opt   func(*mergo.Config)
+		err   error
+	}{
+		{"nonassignable", 1, mergo.WithOverride, nil},
+		{"assignable", "one", mergo.WithAppendSlice, nil},
+		{"reject", 1, mergo.WithAppendSlice, rejection},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dst := struct{ Values []string }{[]string{}}
+			raw := []any{tc.value}
+			calls := 0
+			tf := &transformer{m: map[reflect.Type]func(reflect.Value, reflect.Value) error{
+				reflect.TypeOf(dst.Values): func(d, s reflect.Value) error {
+					calls++
+					if !reflect.DeepEqual(s.Interface(), raw) {
+						t.Fatalf("expected original []any, got %T", s.Interface())
+					}
+					if tc.err != nil {
+						return tc.err
+					}
+					d.Set(reflect.ValueOf([]string{"handled"}))
+					return nil
+				},
+			}}
+			err := mergo.Map(&dst, map[string]any{"values": raw}, tc.opt, mergo.WithTransformers(tf))
+			if calls != 1 || !errors.Is(err, tc.err) {
+				t.Fatalf("calls=%d, error=%v", calls, err)
+			}
+			if tc.err == nil && !reflect.DeepEqual(dst.Values, []string{"handled"}) {
+				t.Fatalf("unexpected result %v", dst)
+			}
+		})
+	}
+}
+
+func TestIssue257AppendBeforeDeepCopy(t *testing.T) {
+	dst := struct{ Values []string }{[]string{"old"}}
+	err := mergo.Map(&dst, map[string]any{"values": []any{"new"}}, mergo.WithSliceDeepCopy, mergo.WithAppendSlice, mergo.WithTransformers(&transformer{}))
+	if err != nil || !reflect.DeepEqual(dst.Values, []string{"old", "new"}) {
+		t.Fatalf("got %v, error %v", dst, err)
+	}
+}
+
+func FuzzMapSliceDeepCopyOverlap(f *testing.F) {
+	f.Add(byte(1), byte(1))
+	f.Add(byte(0), byte(3))
+	f.Fuzz(func(t *testing.T, n, extra byte) {
+		size := int(n % 16)
+		dst := struct{ Values []map[string]int }{make([]map[string]int, size)}
+		src := make([]any, size+1+int(extra%16))
+		for i := range dst.Values {
+			dst.Values[i] = map[string]int{}
+			src[i] = map[string]int{"x": i + 1}
+		}
+		for i := size; i < len(src); i++ {
+			src[i] = i
+		}
+		if err := mergo.Map(&dst, map[string]any{"values": src}, mergo.WithSliceDeepCopy); err != nil {
+			t.Fatal(err)
+		}
+		if len(dst.Values) != size {
+			t.Fatal("destination grew")
+		}
+		for i, m := range dst.Values {
+			if m["x"] != i+1 {
+				t.Fatalf("index %d was not merged", i)
+			}
+		}
+	})
+}
+
+func FuzzMapSliceTransformerSource(f *testing.F) {
+	f.Add("one", false)
+	f.Add("", true)
+	f.Fuzz(func(t *testing.T, value string, appendMode bool) {
+		dst := struct{ Values []string }{[]string{}}
+		raw := []any{value, len(value)}
+		calls := 0
+		tf := &transformer{m: map[reflect.Type]func(reflect.Value, reflect.Value) error{
+			reflect.TypeOf(dst.Values): func(d, s reflect.Value) error {
+				calls++
+				if !reflect.DeepEqual(s.Interface(), raw) {
+					t.Fatal("source changed before dispatch")
+				}
+				d.Set(reflect.ValueOf([]string{value}))
+				return nil
+			},
+		}}
+		opts := []func(*mergo.Config){mergo.WithTransformers(tf)}
+		if appendMode {
+			opts = append(opts, mergo.WithAppendSlice)
+		}
+		err := mergo.Map(&dst, map[string]any{"values": raw}, opts...)
+		if err != nil || calls != 1 || !reflect.DeepEqual(dst.Values, []string{value}) {
+			t.Fatalf("calls=%d, error=%v", calls, err)
+		}
+	})
 }
