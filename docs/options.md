@@ -6,7 +6,7 @@ feed: false
 -->
 # Merge options
 
-Pass options after `dst` and `src` to `mergo.Merge` or `mergo.Map`. Options configure a merge; they do not validate every possible input. `WithPreserveMissingMapKeys` was added after [v1.0.2](https://pkg.go.dev/dario.cat/mergo@v1.0.2).
+Pass options after `dst` and `src` to `mergo.Merge` or `mergo.Map`. Options configure a merge; they do not validate every possible input. `WithPreserveMissingMapKeys` is new in v1.1.0.
 
 ## At a glance
 
@@ -181,7 +181,7 @@ func ExampleMerge_sliceDeepCopy() {
 }
 ```
 
-The last line shows a limitation: ordinary scalar slice elements are not assigned by this option in v1.0.2. Value-struct elements have the same addressability problem. Maps and pointer targets can be modified, but this option does not promise independent data or support arbitrary heterogeneous slices. Use ordinary slice replacement or explicit copying when that is the intended behavior. [The implementation](https://github.com/darccio/mergo/blob/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7/merge.go) defines these bounds.
+The last line shows a limitation: ordinary scalar slice elements are not assigned by this option in v1.1.0. Value-struct elements have the same addressability problem. Maps and pointer targets can be modified, but this option does not promise independent data or support arbitrary heterogeneous slices. Use ordinary slice replacement or explicit copying when that is the intended behavior. [The implementation](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/merge.go) defines these bounds.
 
 If `WithAppendSlice` and `WithSliceDeepCopy` are both set, append wins for slices. Prefer choosing one slice policy per call.
 
@@ -242,7 +242,7 @@ func ExampleMerge_pointerStruct() {
 }
 ```
 
-A nil destination pointer can be assigned the source pointer. A nil source does not clear an existing pointer unless `WithOverwriteWithEmptyValue` is enabled. See the [pointer regression tests](https://github.com/darccio/mergo/blob/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7/issue131_test.go) and [nil-source test](https://github.com/darccio/mergo/blob/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7/issue149_test.go).
+A nil destination pointer can be assigned the source pointer. A nil source does not clear an existing pointer unless `WithOverwriteWithEmptyValue` is enabled. See the [pointer regression tests](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/issue131_test.go) and [nil-source test](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/issue149_test.go).
 
 ## Check slice types in maps
 
@@ -263,7 +263,7 @@ func ExampleMerge_typeCheck() {
 }
 ```
 
-This check is specific to the map-held slice replacement branch. It does not enforce a schema for all interface or map values, perform conversions, or make `WithSliceDeepCopy` safe for arbitrary mixed element types. Slice append checks concrete slice types even without `WithTypeCheck`. See [the v1.0.2 slice type tests](https://github.com/darccio/mergo/blob/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7/mergo_test.go).
+This check is specific to the map-held slice replacement branch. It does not enforce a schema for all interface or map values, perform conversions, or make `WithSliceDeepCopy` safe for arbitrary mixed element types. For `Merge`, slice append checks concrete slice types even without `WithTypeCheck`. See [the slice type tests](https://github.com/darccio/mergo/blob/479583e9cc06edf0e787fae0fba9c0fa64778e1c/mergo_test.go).
 
 ## Transformers and precedence
 
