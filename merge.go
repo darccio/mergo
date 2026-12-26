@@ -11,6 +11,7 @@ package mergo
 import (
 	"fmt"
 	"reflect"
+	"unsafe"
 )
 
 func hasMergeableFields(dst reflect.Value) (exported bool) {
@@ -40,10 +41,44 @@ type Transformers interface {
 	Transformer(reflect.Type) func(dst, src reflect.Value) error
 }
 
+type mapPair struct {
+	dst, src         unsafe.Pointer
+	dstType, srcType reflect.Type
+}
+
+type mergeVisits struct {
+	addresses map[uintptr]*visit
+	small     [4]mapPair
+	count     int
+	maps      map[mapPair]struct{}
+}
+
+// seenMap records a pair once. Keep small merges allocation-free and
+// bound the linear scan for larger graphs.
+func (v *mergeVisits) seenMap(pair mapPair) bool {
+	for _, prev := range v.small[:v.count] {
+		if prev == pair {
+			return true
+		}
+	}
+	if v.count < len(v.small) {
+		v.small[v.count] = pair
+		v.count++
+		return false
+	}
+	if _, ok := v.maps[pair]; ok {
+		return true
+	}
+	if v.maps == nil {
+		v.maps = make(map[mapPair]struct{})
+	}
+	v.maps[pair] = struct{}{}
+	return false
+}
+
 // Traverses recursively both values, assigning src's fields values to dst.
-// The map argument tracks comparisons that have already been seen, which allows
-// short circuiting on recursive types.
-func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, config *Config) (err error) {
+// visited tracks addresses and map pairs to short circuit repeated work.
+func deepMerge(dst, src reflect.Value, visited *mergeVisits, depth int, config *Config) (err error) {
 	overwrite := config.Overwrite
 	typeCheck := config.TypeCheck
 	overwriteWithEmptySrc := config.overwriteWithEmptyValue
@@ -56,7 +91,7 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 	if dst.CanAddr() {
 		addr := dst.UnsafeAddr()
 		h := 17 * addr
-		seen := visited[h]
+		seen := visited.addresses[h]
 		typ := dst.Type()
 		for p := seen; p != nil; p = p.next {
 			if p.ptr == addr && p.typ == typ {
@@ -64,7 +99,7 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 			}
 		}
 		// Remember, remember...
-		visited[h] = &visit{typ, seen, addr}
+		visited.addresses[h] = &visit{typ, seen, addr}
 	}
 
 	if config.Transformers != nil && !isReflectNil(dst) && dst.IsValid() {
@@ -100,6 +135,17 @@ func deepMerge(dst, src reflect.Value, visited map[uintptr]*visit, depth int, co
 				dst.Set(reflect.MakeMap(dst.Type()))
 			} else {
 				return
+			}
+		}
+
+		// Map entries need not be addressable. Track the underlying maps
+		// before descending so both cycles and shared subgraphs stop here.
+		// An unexported field cannot supply entries. Recording it would
+		// prevent a later exported alias from merging the same pair.
+		if src.CanInterface() && !dst.IsNil() && !src.IsNil() {
+			pair := mapPair{dst.UnsafePointer(), src.UnsafePointer(), dst.Type(), src.Type()}
+			if visited.seenMap(pair) {
+				return nil
 			}
 		}
 
@@ -388,7 +434,7 @@ func merge(dst, src interface{}, opts ...func(*Config)) error {
 	if vDst.Type() != vSrc.Type() {
 		return ErrDifferentArgumentsTypes
 	}
-	return deepMerge(vDst, vSrc, make(map[uintptr]*visit), 0, config)
+	return deepMerge(vDst, vSrc, &mergeVisits{addresses: make(map[uintptr]*visit)}, 0, config)
 }
 
 // IsReflectNil is the reflect value provided nil
