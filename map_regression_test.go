@@ -165,3 +165,45 @@ func TestRegressionNilMapDestination(t *testing.T) {
 		t.Fatalf("dst=%v err=%v", dst, err)
 	}
 }
+
+func TestMergeSharedMapPairs(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		merge func(any, any, ...func(*mergo.Config)) error
+	}{
+		{"Merge", mergo.Merge},
+		{"Map", mergo.Map},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			type child map[string][]int
+			dstChild := child{"items": {1}}
+			srcChild := child{"items": {2}}
+			otherDst := child{"items": {3}}
+			dst := map[string]child{
+				"first":    dstChild,
+				"alias":    dstChild,
+				"extra":    dstChild,
+				"distinct": otherDst,
+			}
+			src := map[string]child{
+				"first":    srcChild,
+				"alias":    srcChild,
+				"extra":    {"extra": {4}},
+				"distinct": srcChild,
+			}
+
+			if err := tc.merge(&dst, src, mergo.WithAppendSlice); err != nil {
+				t.Fatal(err)
+			}
+			if items := dstChild["items"]; len(items) != 2 || items[0] != 1 || items[1] != 2 {
+				t.Fatalf("shared pair: got %v, want [1 2]", items)
+			}
+			if items := dstChild["extra"]; len(items) != 1 || items[0] != 4 {
+				t.Fatalf("distinct source: got %v, want [4]", items)
+			}
+			if items := otherDst["items"]; len(items) != 2 || items[0] != 3 || items[1] != 2 {
+				t.Fatalf("distinct destination: got %v, want [3 2]", items)
+			}
+		})
+	}
+}
