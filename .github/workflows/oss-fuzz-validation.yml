@@ -1,0 +1,38 @@
+name: Validate OSS-Fuzz integration
+on:
+  push:
+    branches: [ci/oss-fuzz-readmission]
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: darccio/oss-fuzz
+          ref: c24d8b003fecd2413e1e245515fc28348f7903e5
+          persist-credentials: false
+      - name: Build Docker image
+        run: |
+          docker version
+          python3 infra/helper.py build_image --pull mergo
+          docker run --rm --entrypoint git gcr.io/oss-fuzz/mergo rev-parse HEAD
+      - name: Compile targets
+        run: python3 infra/helper.py build_fuzzers --sanitizer address mergo
+      - name: Check build
+        run: python3 infra/helper.py check_build mergo
+      - name: Verify and exercise each seed corpus
+        run: |
+          for target in FuzzTypedSlice FuzzNestedMaps FuzzCycles FuzzMapEmpty110 FuzzMapPairTracking FuzzMergeOptions FuzzMapSliceDeepCopyOverlap FuzzMapSliceTransformerSource; do
+            test -x "build/out/mergo/$target"
+            dir="$PWD/build/corpus/mergo/$target"
+            mkdir -p "$dir"
+            unzip "build/out/mergo/${target}_seed_corpus.zip" -d "$dir"
+            python3 infra/helper.py run_fuzzer --corpus-dir "$dir" mergo "$target" -runs=100
+          done
+      - name: Build and verify coverage
+        run: |
+          python3 infra/helper.py build_fuzzers --sanitizer coverage --clean mergo
+          python3 infra/helper.py coverage --no-corpus-download --no-serve mergo
