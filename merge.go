@@ -9,10 +9,14 @@
 package mergo
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"unsafe"
 )
+
+// ErrSkip Allow users to judge by the type of DST and SRC, and skip the check
+var ErrSkip = errors.New("mergo: skip custom transformer")
 
 func hasMergeableFields(dst reflect.Value) (exported bool) {
 	for i, n := 0, dst.NumField(); i < n; i++ {
@@ -159,7 +163,10 @@ func deepMergeValue(dst, src reflect.Value, visited *mergeVisits, depth int, con
 	if config.Transformers != nil && !isReflectNil(dst) && dst.IsValid() {
 		if fn := config.Transformers.Transformer(dst.Type()); fn != nil {
 			err = fn(dst, src)
-			return
+			// Allow users to judge by the type of DST and SRC, and skip the check
+			if err != ErrSkip {
+				return
+			}
 		}
 	}
 
